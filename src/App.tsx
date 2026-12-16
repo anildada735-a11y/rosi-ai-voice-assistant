@@ -6,6 +6,7 @@ import { registerPlugin } from "@capacitor/core";
 
 interface NativeDeviceBridge {
   requestMicrophonePermission?(): Promise<{ granted: boolean; error?: string }>;
+  listenSpeech?(): Promise<{ transcript?: string; error?: string }>;
   openApp(options: { appName: string }): Promise<{ opened: boolean; error?: string }>;
   openWhatsApp(options: { phone?: string; message?: string }): Promise<{ opened: boolean; error?: string }>;
   openUrl(options: { url: string }): Promise<{ opened: boolean; error?: string }>;
@@ -531,11 +532,22 @@ export default function App() {
     }
   };
 
+  const sendTextPromptToLive = async (text: string) => {
+    const clean = text.trim();
+    if (!clean || !sessionRef.current) return;
+    try {
+      await sessionRef.current.sendClientContent({
+        turns: [{ role: "user", parts: [{ text: clean }] }],
+        turnComplete: true
+      });
+    } catch (err: any) {
+      console.error("[GeminiLive] Failed sending spoken text:", err);
+      setErrorMsg(err?.message || "Could not send voice text to Arushi.");
+    }
+  };
+
   const startMicrophoneStreaming = async (liveSession: any) => {
     console.log("[Microphone] Microphone permission requested");
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Microphone API is not available in this browser.");
-    }
 
     if (isNativePlatform && typeof NativeBridge.requestMicrophonePermission === "function") {
       try {
@@ -548,14 +560,36 @@ export default function App() {
       }
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone API is not available in this browser.");
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+    } catch (err: any) {
+      if (isNativePlatform && typeof NativeBridge.listenSpeech === "function") {
+        console.warn("[Microphone] getUserMedia blocked; falling back to native speech recognition:", err);
+        setAssistantState("LISTENING");
+        setStatusText("Listening via Android speech...");
+        const spoken = await NativeBridge.listenSpeech();
+        if (spoken?.transcript) {
+          await sendTextPromptToLive(spoken.transcript);
+          return;
+        }
       }
-    });
+      throw new Error(
+        `Microphone access blocked (${err?.name || "Permission denied"}). Check app permissions and reinstall latest APK.`
+      );
+    }
+
     console.log("[Microphone] Microphone permission granted");
 
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
