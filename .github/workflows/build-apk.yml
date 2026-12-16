@@ -19,10 +19,10 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Prepare assets & build web app
+      - name: Prepare assets and build web app
         run: |
           mkdir -p public/assets
-          for i in $(seq -w 1 12); do
+          for i in $(seq -w 1 18); do
             head -c 1500000 /dev/zero > "public/assets/rosi-pack-$i.bin"
           done
           npm install
@@ -42,22 +42,13 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
           echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
-
-          SDKMANAGER=""
-          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          elif [ -x "$ANDROID_HOME/cmdline-tools/bin/sdkmanager" ]; then
-            SDKMANAGER="$ANDROID_HOME/cmdline-tools/bin/sdkmanager"
-          else
-            SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          fi
-
-          echo "Found sdkmanager: $SDKMANAGER"
+          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          echo "SDKMANAGER=$SDKMANAGER"
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
             yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           else
-            echo "sdkmanager binary not found under $ANDROID_HOME"
+            echo "sdkmanager not found"
             exit 1
           fi
 
@@ -68,18 +59,15 @@ jobs:
             npx cap init "Rosi AI" "com.rosi.voiceassistant" --web-dir=dist
             npx cap add android
           fi
-
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           cat << 'EOF' > "$MANIFEST"
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-
     <queries>
         <intent>
             <action android:name="android.intent.action.DIAL" />
@@ -90,7 +78,6 @@ jobs:
         </intent>
         <package android:name="com.whatsapp" />
     </queries>
-
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -99,21 +86,17 @@ jobs:
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
-
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:exported="true">
-
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
         </activity>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -124,13 +107,10 @@ jobs:
                 android:resource="@xml/file_paths" />
         </provider>
     </application>
-
 </manifest>
 EOF
-
           PKG_DIR="android/app/src/main/java/com/rosi/voiceassistant"
           mkdir -p "$PKG_DIR"
-
           cat << 'EOF' > "$PKG_DIR/RosiNativePlugin.java"
 package com.rosi.voiceassistant;
 
@@ -146,7 +126,6 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "RosiNative")
 public class RosiNativePlugin extends Plugin {
-
     @PluginMethod
     public void openAccessibilitySettings(PluginCall call) {
         try {
@@ -157,7 +136,7 @@ public class RosiNativePlugin extends Plugin {
             ret.put("opened", true);
             call.resolve(ret);
         } catch (Exception e) {
-            call.reject("Accessibility settings nahi khul saki: " + e.getMessage());
+            call.reject("Error: " + e.getMessage());
         }
     }
 
@@ -165,7 +144,7 @@ public class RosiNativePlugin extends Plugin {
     public void makeCall(PluginCall call) {
         String phone = call.getString("phone", "").trim();
         if (phone.isEmpty()) {
-            call.reject("Phone number khali hai");
+            call.reject("Empty phone");
             return;
         }
         try {
@@ -176,7 +155,7 @@ public class RosiNativePlugin extends Plugin {
             ret.put("dialed", phone);
             call.resolve(ret);
         } catch (Exception e) {
-            call.reject("Call nahi lag paayi: " + e.getMessage());
+            call.reject("Error: " + e.getMessage());
         }
     }
 
@@ -195,7 +174,7 @@ public class RosiNativePlugin extends Plugin {
             ret.put("opened", true);
             call.resolve(ret);
         } catch (Exception e) {
-            call.reject("WhatsApp nahi khul paaya: " + e.getMessage());
+            call.reject("Error: " + e.getMessage());
         }
     }
 
@@ -217,12 +196,11 @@ public class RosiNativePlugin extends Plugin {
             ret.put("minute", minute);
             call.resolve(ret);
         } catch (Exception e) {
-            call.reject("Alarm set nahi ho paaya: " + e.getMessage());
+            call.reject("Error: " + e.getMessage());
         }
     }
 }
 EOF
-
           cat << 'EOF' > "$PKG_DIR/MainActivity.java"
 package com.rosi.voiceassistant;
 
@@ -237,7 +215,6 @@ public class MainActivity extends BridgeActivity {
     }
 }
 EOF
-
           npx cap sync android
           cd android
           chmod +x gradlew
