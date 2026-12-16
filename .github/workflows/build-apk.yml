@@ -7,221 +7,47 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-android-apk:
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Prepare assets and build web app
+      - name: Build web dist
         run: |
-          mkdir -p public/assets
-          for i in $(seq -w 1 18); do
-            head -c 1500000 /dev/zero > "public/assets/rosi-pack-$i.bin"
-          done
           npm install
           npm run build
-          mkdir -p dist/assets
-          cp -r public/assets/* dist/assets/ 2>/dev/null || true
 
-      - name: Setup Java 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK
+      - name: Setup SDK and Capacitor
         run: |
           ANDROID_HOME=/usr/local/lib/android/sdk
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
           echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
           SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          echo "SDKMANAGER=$SDKMANAGER"
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-          else
-            echo "sdkmanager not found"
-            exit 1
-          fi
-
-      - name: Build Android Debug APK
-        run: |
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           if [ ! -d android ]; then
             npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
             npx cap init "Rosi AI" "com.rosi.voiceassistant" --web-dir=dist
             npx cap add android
           fi
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          cat << 'EOF' > "$MANIFEST"
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.CALL_PHONE" />
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.DIAL" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
-        </intent>
-        <package android:name="com.whatsapp" />
-    </queries>
-    <application
-        android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:supportsRtl="true"
-        android:theme="@style/AppTheme"
-        android:usesCleartextTraffic="true">
-        <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
-            android:name=".MainActivity"
-            android:label="@string/title_activity_main"
-            android:theme="@style/AppTheme.NoActionBarLaunch"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-    </application>
-</manifest>
-EOF
-          PKG_DIR="android/app/src/main/java/com/rosi/voiceassistant"
-          mkdir -p "$PKG_DIR"
-          cat << 'EOF' > "$PKG_DIR/RosiNativePlugin.java"
-package com.rosi.voiceassistant;
-
-import android.content.Intent;
-import android.net.Uri;
-import android.provider.AlarmClock;
-import android.provider.Settings;
-import com.getcapacitor.JSObject;
-import com.getcapacitor.Plugin;
-import com.getcapacitor.PluginCall;
-import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.CapacitorPlugin;
-
-@CapacitorPlugin(name = "RosiNative")
-public class RosiNativePlugin extends Plugin {
-    @PluginMethod
-    public void openAccessibilitySettings(PluginCall call) {
-        try {
-            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-            JSObject ret = new JSObject();
-            ret.put("opened", true);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("Error: " + e.getMessage());
-        }
-    }
-
-    @PluginMethod
-    public void makeCall(PluginCall call) {
-        String phone = call.getString("phone", "").trim();
-        if (phone.isEmpty()) {
-            call.reject("Empty phone");
-            return;
-        }
-        try {
-            Intent intent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-            JSObject ret = new JSObject();
-            ret.put("dialed", phone);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("Error: " + e.getMessage());
-        }
-    }
-
-    @PluginMethod
-    public void openWhatsApp(PluginCall call) {
-        String phone = call.getString("phone", "").replaceAll("[^0-9]", "");
-        String text = call.getString("message", "");
-        try {
-            String url = phone.isEmpty()
-                ? "https://api.whatsapp.com/send?text=" + Uri.encode(text)
-                : "https://api.whatsapp.com/send?phone=" + phone + "&text=" + Uri.encode(text);
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-            JSObject ret = new JSObject();
-            ret.put("opened", true);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("Error: " + e.getMessage());
-        }
-    }
-
-    @PluginMethod
-    public void setAlarm(PluginCall call) {
-        int hour = call.getInt("hour", 6);
-        int minute = call.getInt("minute", 0);
-        String label = call.getString("label", "Rosi Alarm");
-        try {
-            Intent intent = new Intent(AlarmClock.ACTION_SET_ALARM);
-            intent.putExtra(AlarmClock.EXTRA_HOUR, hour);
-            intent.putExtra(AlarmClock.EXTRA_MINUTES, minute);
-            intent.putExtra(AlarmClock.EXTRA_MESSAGE, label);
-            intent.putExtra(AlarmClock.EXTRA_SKIP_UI, false);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-            JSObject ret = new JSObject();
-            ret.put("hour", hour);
-            ret.put("minute", minute);
-            call.resolve(ret);
-        } catch (Exception e) {
-            call.reject("Error: " + e.getMessage());
-        }
-    }
-}
-EOF
-          cat << 'EOF' > "$PKG_DIR/MainActivity.java"
-package com.rosi.voiceassistant;
-
-import android.os.Bundle;
-import com.getcapacitor.BridgeActivity;
-
-public class MainActivity extends BridgeActivity {
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(RosiNativePlugin.class);
-        super.onCreate(savedInstanceState);
-    }
-}
-EOF
           npx cap sync android
+
+      - name: Build APK
+        run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: rosi-debug-apk
