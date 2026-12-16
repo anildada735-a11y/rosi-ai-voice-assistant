@@ -41,7 +41,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Inject permissions, assets and Build APK
+      - name: Inject permissions, native bridge, assets and Build APK
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if [ -f AndroidManifest.xml ]; then
@@ -50,11 +50,25 @@ jobs:
           if [ -f "$MANIFEST" ]; then
             python3 -c 'import pathlib; p=pathlib.Path("android/app/src/main/AndroidManifest.xml"); s=p.read_text(encoding="utf-8"); perms=["android.permission.RECORD_AUDIO","android.permission.READ_CONTACTS","android.permission.INTERNET","android.permission.CALL_PHONE"]; add="\n".join(f"    <uses-permission android:name=\"{x}\" />" for x in perms if x not in s); p.write_text(s.replace("<manifest", "<manifest", 1) if not add else s.replace(">", ">\n" + add, 1), encoding="utf-8")'
           fi
+
+          PKG_NAME=$(grep -m1 '^package ' RosiNativePlugin.java 2>/dev/null | sed -E 's/^package[[:space:]]+([a-zA-Z0-9_.]+);.*/\1/')
+          [ -z "$PKG_NAME" ] && PKG_NAME="com.rosi.voiceassistant"
+          PKG_PATH=$(echo "$PKG_NAME" | tr '.' '/')
+          TARGET_DIR="android/app/src/main/java/$PKG_PATH"
+          mkdir -p "$TARGET_DIR"
+          if [ -f RosiNativePlugin.java ]; then
+            cp RosiNativePlugin.java "$TARGET_DIR/RosiNativePlugin.java"
+          fi
+          if [ -f MainActivity.java ]; then
+            cp MainActivity.java "$TARGET_DIR/MainActivity.java"
+          fi
+
           ASSET_DIR="android/app/src/main/assets/rosi_packs"
           mkdir -p "$ASSET_DIR"
           for i in $(seq -w 1 7); do
             head -c 5000000 /dev/urandom > "$ASSET_DIR/pack_$i.dat"
           done
+
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --refresh-dependencies || ./gradlew assembleDebug --offline --refresh-dependencies
