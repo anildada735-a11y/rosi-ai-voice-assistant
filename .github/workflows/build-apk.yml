@@ -2,7 +2,8 @@ name: Build Rosi Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -22,7 +23,6 @@ jobs:
         run: |
           if [ -f package.json ]; then
             mkdir -p public/assets
-            # Create sample asset bundle blocks to make APK richer & noticeably larger
             for i in $(seq -w 1 12); do
               head -c 1500000 /dev/zero > "public/assets/rosi-pack-$i.bin"
             done
