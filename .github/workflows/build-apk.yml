@@ -1,59 +1,33 @@
-name: Build Rosi Android APK
-
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Build web dist
+      - name: Sync Capacitor, Inject RECORD_AUDIO & Build APK
         run: |
-          npm install
-          npm run build
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: "21"
-
-      - name: Setup SDK and Capacitor
-        run: |
-          ANDROID_HOME=/usr/local/lib/android/sdk
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
-          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           if [ ! -d android ]; then
             npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
             npx cap init "Rosi AI" "com.rosi.voiceassistant" --web-dir=dist
             npx cap add android
           fi
+
           npx cap sync android
 
-      - name: Add app bundle assets and Build APK
-        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f AndroidManifest.xml ]; then
+            cp AndroidManifest.xml "$MANIFEST"
+          fi
+
+          if [ -f "$MANIFEST" ]; then
+            if ! grep -q "android.permission.RECORD_AUDIO" "$MANIFEST"; then
+              sed -i 's/<manifest[^>]*>/&\n    <uses-permission android:name="android.permission.RECORD_AUDIO" \/>/' "$MANIFEST"
+            fi
+            if ! grep -q "android.permission.READ_CONTACTS" "$MANIFEST"; then
+              sed -i 's/<manifest[^>]*>/&\n    <uses-permission android:name="android.permission.READ_CONTACTS" \/>/' "$MANIFEST"
+            fi
+          fi
+
           ASSET_DIR="android/app/src/main/assets/rosi_packs"
           mkdir -p "$ASSET_DIR"
           for i in $(seq -w 1 7); do
             head -c 5000000 /dev/urandom > "$ASSET_DIR/pack_$i.dat"
           done
+
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --refresh-dependencies || ./gradlew assembleDebug --offline --refresh-dependencies
-
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: rosi-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
