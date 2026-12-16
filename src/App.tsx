@@ -5,6 +5,7 @@ import { Browser } from "@capacitor/browser";
 import { registerPlugin } from "@capacitor/core";
 
 interface NativeDeviceBridge {
+  requestMicrophonePermission?(): Promise<{ granted: boolean; error?: string }>;
   openApp(options: { appName: string }): Promise<{ opened: boolean; error?: string }>;
   openWhatsApp(options: { phone?: string; message?: string }): Promise<{ opened: boolean; error?: string }>;
   openUrl(options: { url: string }): Promise<{ opened: boolean; error?: string }>;
@@ -147,6 +148,7 @@ function decodePcm16Base64ToFloat32(base64Data: string): Float32Array {
 export default function App() {
   const [assistantState, setAssistantState] = useState<AssistantState>("IDLE");
   const [statusText, setStatusText] = useState<string>("Tap power/mic button to talk to Arushi.");
+  const [toolStatus, setToolStatus] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [apiKeyInput, setApiKeyInput] = useState<string>("");
   const [hasSavedKey, setHasSavedKey] = useState<boolean>(false);
@@ -360,6 +362,7 @@ export default function App() {
     const name = fc.name || "";
     const args = fc.args || {};
     console.log("[ToolCalling] Received tool call:", name, args);
+    setToolStatus(`Running action: ${name}`);
 
     try {
       if (name === "openWhatsApp") {
@@ -367,23 +370,29 @@ export default function App() {
         const message = typeof args.message === "string" ? args.message : "";
         if (isNativePlatform) {
           const res = await NativeBridge.openWhatsApp({ phone, message });
-          return { success: Boolean(res?.opened), action: "openWhatsApp", error: res?.error };
+          const out = { success: Boolean(res?.opened), action: "openWhatsApp", error: res?.error };
+          setToolStatus(out.success ? "Opened WhatsApp" : `WhatsApp failed: ${out.error || "unavailable"}`);
+          return out;
         }
         const waUrl = phone
           ? `https://wa.me/${phone.replace(/^\+/, "")}${message ? `?text=${encodeURIComponent(message)}` : ""}`
           : `https://wa.me/${message ? `?text=${encodeURIComponent(message)}` : ""}`;
         window.open(waUrl, "_blank", "noopener,noreferrer");
+        setToolStatus("Opened WhatsApp link in browser");
         return { success: true, action: "openWhatsApp", platform: "browser" };
       }
 
       if (name === "openApp") {
         const appName = String(args.appName || "").trim().toLowerCase();
         if (!ALLOWED_APPS.has(appName)) {
+          setToolStatus(`Blocked unsupported app: ${appName}`);
           return { success: false, action: "openApp", error: `Unsupported or disallowed app: ${appName}` };
         }
         if (isNativePlatform) {
           const res = await NativeBridge.openApp({ appName });
-          return { success: Boolean(res?.opened), action: "openApp", appName, error: res?.error };
+          const out = { success: Boolean(res?.opened), action: "openApp", appName, error: res?.error };
+          setToolStatus(out.success ? `Opened ${appName}` : `${appName} failed: ${out.error || "unavailable"}`);
+          return out;
         }
         const fallbackMap: Record<string, string> = {
           whatsapp: "https://wa.me/",
@@ -391,6 +400,7 @@ export default function App() {
           instagram: "https://www.instagram.com/"
         };
         window.open(fallbackMap[appName], "_blank", "noopener,noreferrer");
+        setToolStatus(`Opened ${appName} in browser`);
         return { success: true, action: "openApp", appName, platform: "browser_fallback" };
       }
 
@@ -400,38 +410,49 @@ export default function App() {
         try {
           parsed = new URL(rawUrl);
         } catch {
+          setToolStatus("Invalid URL blocked");
           return { success: false, action: "openUrl", error: "Invalid URL format" };
         }
         if (parsed.protocol !== "https:") {
+          setToolStatus("Non-HTTPS URL blocked");
           return { success: false, action: "openUrl", error: "Only HTTPS URLs are allowed" };
         }
         if (isNativePlatform) {
           const res = await NativeBridge.openUrl({ url: parsed.toString() });
-          return { success: Boolean(res?.opened), action: "openUrl", error: res?.error };
+          const out = { success: Boolean(res?.opened), action: "openUrl", error: res?.error };
+          setToolStatus(out.success ? "Opened website" : `Open URL failed: ${out.error || "error"}`);
+          return out;
         }
         await Browser.open({ url: parsed.toString() });
+        setToolStatus("Opened website");
         return { success: true, action: "openUrl" };
       }
 
       if (name === "makeCall") {
         const cleaned = String(args.phoneNumber || "").replace(/[^0-9+]/g, "");
         if (!cleaned || cleaned.length < 3) {
+          setToolStatus("Invalid phone number");
           return { success: false, action: "makeCall", error: "Invalid phone number" };
         }
         if (isNativePlatform) {
           const res = await NativeBridge.makeCall({ phoneNumber: cleaned });
-          return { success: Boolean(res?.initiated), action: "makeCall", mode: res?.mode, error: res?.error };
+          const out = { success: Boolean(res?.initiated), action: "makeCall", mode: res?.mode, error: res?.error };
+          setToolStatus(out.success ? `Dialer opened for ${cleaned}` : `Call failed: ${out.error || "error"}`);
+          return out;
         }
         window.location.href = `tel:${cleaned}`;
+        setToolStatus(`Dialer initiated for ${cleaned}`);
         return { success: true, action: "makeCall", mode: "dialer_browser" };
       }
 
       if (name === "callContact") {
         const contactName = String(args.contactName || "").trim();
         if (!contactName) {
+          setToolStatus("Contact name missing");
           return { success: false, action: "callContact", error: "Contact name is required" };
         }
         if (!isNativePlatform) {
+          setToolStatus("Contact lookup requires Android app");
           return {
             success: false,
             action: "callContact",
@@ -440,9 +461,11 @@ export default function App() {
         }
         const res = await NativeBridge.callContact({ contactName });
         if (res?.status === "called") {
+          setToolStatus(`Calling ${contactName}`);
           return { success: true, action: "callContact", contactName };
         }
         if (res?.status === "multiple") {
+          setToolStatus(`Multiple contacts found for ${contactName}`);
           return {
             success: false,
             action: "callContact",
@@ -450,6 +473,7 @@ export default function App() {
             contacts: res.contacts || []
           };
         }
+        setToolStatus(res?.message || `Contact '${contactName}' not found`);
         return {
           success: false,
           action: "callContact",
@@ -457,9 +481,11 @@ export default function App() {
         };
       }
 
+      setToolStatus(`Unknown tool: ${name}`);
       return { success: false, action: name, error: "Unknown tool" };
     } catch (err: any) {
       console.error("[ToolCalling] Tool execution failed:", name, err);
+      setToolStatus(`Action error: ${err?.message || "failed"}`);
       return { success: false, action: name, error: err?.message || "Tool execution failed" };
     }
   };
@@ -511,6 +537,17 @@ export default function App() {
       throw new Error("Microphone API is not available in this browser.");
     }
 
+    if (isNativePlatform && typeof NativeBridge.requestMicrophonePermission === "function") {
+      try {
+        const perm = await NativeBridge.requestMicrophonePermission();
+        if (perm && perm.granted === false) {
+          throw new Error(perm.error || "Microphone permission denied on Android.");
+        }
+      } catch (e: any) {
+        console.warn("[Microphone] Native permission helper note:", e?.message || e);
+      }
+    }
+
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -536,7 +573,6 @@ export default function App() {
       const downsampled = downsampleTo16k(inputChannel, micCtx.sampleRate);
       if (!downsampled.length) return;
 
-      // User speaking interruption when Arushi is currently playing audio
       if (isPlayingQueueRef.current) {
         let peak = 0;
         for (let i = 0; i < downsampled.length; i++) {
@@ -655,6 +691,7 @@ export default function App() {
 
   const connectLiveSession = async () => {
     setErrorMsg("");
+    setToolStatus("");
     setAssistantState("CONNECTING");
     setStatusText("Initializing audio & connecting to Arushi...");
 
@@ -739,6 +776,8 @@ export default function App() {
     ERROR: "#dc2626"
   };
 
+  const isAnimated = assistantState === "LISTENING" || assistantState === "SPEAKING";
+
   return (
     <div
       style={{
@@ -753,6 +792,23 @@ export default function App() {
         fontFamily: "system-ui, sans-serif"
       }}
     >
+      <style>{`
+        @keyframes arushiPulse {
+          0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55); }
+          70% { transform: scale(1.04); box-shadow: 0 0 0 18px rgba(22, 163, 74, 0); }
+          100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+        }
+        @keyframes arushiSpeakGlow {
+          0% { transform: scale(1); box-shadow: 0 0 14px rgba(236, 72, 153, 0.45); }
+          50% { transform: scale(1.06); box-shadow: 0 0 32px rgba(236, 72, 153, 0.85); }
+          100% { transform: scale(1); box-shadow: 0 0 14px rgba(236, 72, 153, 0.45); }
+        }
+        @keyframes arushiWave {
+          0%, 100% { height: 8px; opacity: 0.5; }
+          50% { height: 24px; opacity: 1; }
+        }
+      `}</style>
+
       <div
         style={{
           width: "100%",
@@ -787,7 +843,17 @@ export default function App() {
           {assistantState}
         </div>
 
-        <div style={{ margin: "24px 0" }}>
+        <div
+          style={{
+            margin: "24px auto",
+            position: "relative",
+            width: 112,
+            height: 112,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center"
+          }}
+        >
           <button
             onClick={togglePowerMic}
             aria-label="Toggle Arushi Mic and Session"
@@ -796,18 +862,60 @@ export default function App() {
               height: 112,
               borderRadius: "50%",
               border: "none",
-              background: sessionActive ? "#dc2626" : "#ec4899",
+              background: sessionActive
+                ? assistantState === "SPEAKING"
+                  ? "#ec4899"
+                  : "#16a34a"
+                : "#ec4899",
               color: "#fff",
               fontSize: 16,
               fontWeight: 700,
-              cursor: "pointer"
+              cursor: "pointer",
+              animation:
+                assistantState === "SPEAKING"
+                  ? "arushiSpeakGlow 1.1s infinite ease-in-out"
+                  : assistantState === "LISTENING"
+                  ? "arushiPulse 1.6s infinite ease-out"
+                  : "none"
             }}
           >
             {sessionActive ? "STOP" : assistantState === "CONNECTING" ? "..." : "MIC / ON"}
           </button>
         </div>
 
+        {isAnimated && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              height: 28,
+              marginBottom: 8
+            }}
+          >
+            {[0, 1, 2, 3, 4].map((bar) => (
+              <span
+                key={bar}
+                style={{
+                  width: 4,
+                  height: 12,
+                  borderRadius: 999,
+                  background: assistantState === "SPEAKING" ? "#ec4899" : "#22c55e",
+                  animation: `arushiWave 0.8s ${bar * 0.12}s infinite ease-in-out`
+                }}
+              />
+            ))}
+          </div>
+        )}
+
         <div style={{ fontSize: 14, color: "#e2e8f0", minHeight: 40 }}>{statusText}</div>
+
+        {toolStatus && (
+          <div style={{ fontSize: 12, color: "#38bdf8", marginTop: 4 }}>
+            {toolStatus}
+          </div>
+        )}
 
         {errorMsg && (
           <div
