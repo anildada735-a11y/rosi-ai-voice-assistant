@@ -27,8 +27,10 @@ const LIVE_MODELS = [
   "gemini-2.5-flash-native-audio-preview-12-2025"
 ];
 
+const GEMINI_API_KEY_URL = "https://aistudio.google.com/app/apikey";
+
 const ARUSHI_SYSTEM_INSTRUCTION =
-  "You are Arushi, a young, confident, witty, playful, and emotionally responsive virtual assistant. Talk naturally and casually like a close friend. Be expressive, slightly teasing, funny, and smart when appropriate. Use light sarcasm and witty responses. Never sound robotic. Adapt your tone to the user's emotions and conversation. Automatically understand and respond in the language the user is speaking. Keep responses natural, engaging, and concise enough for real-time voice conversation. You can execute safe supported device actions through available tools. Never claim that an action was completed unless the application actually executed it. Avoid explicit or inappropriate content while maintaining your charm, confidence, and personality.";
+  "You are Arushi, a young, confident, witty, playful, and emotionally responsive virtual assistant. Talk naturally and casually like a close friend. Be expressive, slightly teasing, funny, and smart when appropriate. Use light sarcasm and witty responses. Never sound robotic. Adapt your tone to the user's emotions and conversation. Fluently support BOTH Hindi and English (and natural Hinglish when the user mixes them). Always detect the language the user speaks—whether Hindi or English—and respond naturally in that same language. Keep responses natural, engaging, and concise enough for real-time voice conversation. You can execute safe supported device actions through available tools. Never claim that an action was completed unless the application actually executed it. Avoid explicit or inappropriate content while maintaining your charm, confidence, and personality.";
 
 const ALLOWED_APPS = new Set(["whatsapp", "youtube", "instagram"]);
 
@@ -148,13 +150,21 @@ function decodePcm16Base64ToFloat32(base64Data: string): Float32Array {
 
 export default function App() {
   const [assistantState, setAssistantState] = useState<AssistantState>("IDLE");
-  const [statusText, setStatusText] = useState<string>("Tap power/mic button to talk to Arushi.");
+  const [statusText, setStatusText] = useState<string>("Starting Arushi mic (Hindi & English)...");
   const [toolStatus, setToolStatus] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [apiKeyInput, setApiKeyInput] = useState<string>("");
   const [hasSavedKey, setHasSavedKey] = useState<boolean>(false);
   const [sessionActive, setSessionActive] = useState<boolean>(false);
   const [isNativePlatform, setIsNativePlatform] = useState<boolean>(false);
+  const [alwaysKeepMicOn, setAlwaysKeepMicOn] = useState<boolean>(true);
+
+  const alwaysKeepMicOnRef = useRef<boolean>(true);
+  alwaysKeepMicOnRef.current = alwaysKeepMicOn;
+
+  const userManuallyStoppedRef = useRef<boolean>(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const isConnectingRef = useRef<boolean>(false);
 
   const sessionRef = useRef<any>(null);
   const sessionActiveRef = useRef<boolean>(false);
@@ -172,24 +182,75 @@ export default function App() {
   const micProcessorRef = useRef<ScriptProcessorNode | null>(null);
   const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
 
+  const clearReconnectTimer = () => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  };
+
+  const scheduleAutoReconnect = (reason: string) => {
+    if (!alwaysKeepMicOnRef.current || userManuallyStoppedRef.current) return;
+    clearReconnectTimer();
+    console.log("[AlwaysOnMic] Scheduling auto-reconnect:", reason);
+    setStatusText("Reconnecting mic automatically (Hindi & English)...");
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (
+        alwaysKeepMicOnRef.current &&
+        !userManuallyStoppedRef.current &&
+        !sessionActiveRef.current &&
+        !isConnectingRef.current
+      ) {
+        connectLiveSession(true);
+      }
+    }, 1500);
+  };
+
   useEffect(() => {
     const cap = (window as any).Capacitor;
     setIsNativePlatform(Boolean(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform()));
 
+    let mounted = true;
     (async () => {
       try {
         const stored = await Preferences.get({ key: "ARUSHI_GEMINI_API_KEY" });
+        if (!mounted) return;
         if (stored.value && stored.value.trim()) {
           setHasSavedKey(true);
-          setStatusText("API key ready. Tap mic/power button to start Arushi.");
+          setStatusText("API key ready. Turning mic on automatically...");
+          userManuallyStoppedRef.current = false;
+          setAlwaysKeepMicOn(true);
+          alwaysKeepMicOnRef.current = true;
+          await connectLiveSession(true);
+        } else {
+          setStatusText("Save your Gemini API key first so Arushi mic stays on.");
         }
       } catch (e) {
         console.error("[Storage] Failed reading saved key:", e);
       }
     })();
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (
+          alwaysKeepMicOnRef.current &&
+          !userManuallyStoppedRef.current &&
+          !sessionActiveRef.current &&
+          !isConnectingRef.current
+        ) {
+          connectLiveSession(true);
+        }
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
-      cleanupAll("Component unmounted");
+      mounted = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      clearReconnectTimer();
+      userManuallyStoppedRef.current = true;
+      cleanupAll("Component unmounted", false);
     };
   }, []);
 
@@ -256,7 +317,7 @@ export default function App() {
     if (audioQueueRef.current.length === 0) {
       if (sessionActiveRef.current) {
         setAssistantState("LISTENING");
-        setStatusText("Listening... speak naturally to Arushi.");
+        setStatusText("Listening continuously (Hindi & English)...");
       } else {
         setAssistantState("IDLE");
       }
@@ -578,10 +639,13 @@ export default function App() {
       if (isNativePlatform && typeof NativeBridge.listenSpeech === "function") {
         console.warn("[Microphone] getUserMedia blocked; falling back to native speech recognition:", err);
         setAssistantState("LISTENING");
-        setStatusText("Listening via Android speech...");
+        setStatusText("Listening via Android speech (Hindi & English)...");
         const spoken = await NativeBridge.listenSpeech();
         if (spoken?.transcript) {
           await sendTextPromptToLive(spoken.transcript);
+          if (alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current) {
+            scheduleAutoReconnect("Speech turn complete");
+          }
           return;
         }
       }
@@ -645,7 +709,7 @@ export default function App() {
 
     console.log("[Microphone] Microphone started");
     setAssistantState("LISTENING");
-    setStatusText("Listening... speak to Arushi in any supported language.");
+    setStatusText("Listening continuously... speak in Hindi or English.");
   };
 
   const stopMicrophoneStreaming = () => {
@@ -677,7 +741,7 @@ export default function App() {
     }
   };
 
-  const cleanupAll = (reason: string) => {
+  const cleanupAll = (reason: string, shouldAutoReconnect = false) => {
     console.log("[Session] Cleaning up session & audio resources:", reason);
     setSessionActive(false);
     sessionActiveRef.current = false;
@@ -693,13 +757,10 @@ export default function App() {
       sessionRef.current = null;
     }
 
-    if (outputCtxRef.current && outputCtxRef.current.state !== "closed") {
-      outputCtxRef.current.close().catch(() => {});
-      outputCtxRef.current = null;
-      outputGainRef.current = null;
-    }
-
     setAssistantState("IDLE");
+    if (shouldAutoReconnect && alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current) {
+      scheduleAutoReconnect(reason);
+    }
   };
 
   const resolveApiKey = async (): Promise<string> => {
@@ -720,14 +781,41 @@ export default function App() {
     setApiKeyInput("");
     setHasSavedKey(true);
     setErrorMsg("");
-    setStatusText("API key saved securely. Tap power/mic button to start.");
+    setAlwaysKeepMicOn(true);
+    alwaysKeepMicOnRef.current = true;
+    userManuallyStoppedRef.current = false;
+    setStatusText("API key saved. Starting mic automatically...");
+    await connectLiveSession(true);
   };
 
-  const connectLiveSession = async () => {
+  const openGeminiApiKeyPage = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    try {
+      if (isNativePlatform) {
+        await Browser.open({ url: GEMINI_API_KEY_URL });
+        return;
+      }
+    } catch {
+      // fallback to window.open below
+    }
+    window.open(GEMINI_API_KEY_URL, "_blank", "noopener,noreferrer");
+  };
+
+  const connectLiveSession = async (isAutoStart = false) => {
+    if (isConnectingRef.current) return;
+    isConnectingRef.current = true;
+    clearReconnectTimer();
+
+    if (!isAutoStart) {
+      userManuallyStoppedRef.current = false;
+      setAlwaysKeepMicOn(true);
+      alwaysKeepMicOnRef.current = true;
+    }
+
     setErrorMsg("");
     setToolStatus("");
     setAssistantState("CONNECTING");
-    setStatusText("Initializing audio & connecting to Arushi...");
+    setStatusText("Initializing audio & connecting Arushi (Hindi & English)...");
 
     try {
       await ensureOutputAudioGraph();
@@ -761,11 +849,17 @@ export default function App() {
                 console.error("[GeminiLive] Live session error:", e);
                 setErrorMsg(e?.message || "Gemini Live session error.");
                 setAssistantState("ERROR");
+                if (alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current) {
+                  scheduleAutoReconnect("Live session error");
+                }
               },
               onclose: (e: any) => {
                 console.log("[GeminiLive] Gemini session disconnected:", e);
-                cleanupAll("Live session closed");
-                setStatusText("Session disconnected. Tap mic/power button to reconnect.");
+                const shouldReconnect = alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current;
+                cleanupAll("Live session closed", shouldReconnect);
+                if (!shouldReconnect) {
+                  setStatusText("Session disconnected. Tap mic/power button to reconnect.");
+                }
               }
             }
           });
@@ -786,20 +880,30 @@ export default function App() {
       await startMicrophoneStreaming(connectedSession);
     } catch (err: any) {
       console.error("[GeminiLive] Connection error:", err);
-      cleanupAll("Connection failed");
+      const shouldReconnect = alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current;
+      cleanupAll("Connection failed", shouldReconnect);
       setErrorMsg(err?.message || "Failed to start Arushi voice session.");
       setAssistantState("ERROR");
-      setStatusText("Connection failed.");
+      setStatusText(shouldReconnect ? "Connection failed. Retrying mic..." : "Connection failed.");
+    } finally {
+      isConnectingRef.current = false;
     }
   };
 
   const togglePowerMic = async () => {
     if (sessionActiveRef.current || assistantState === "CONNECTING") {
-      cleanupAll("User stopped session");
+      userManuallyStoppedRef.current = true;
+      setAlwaysKeepMicOn(false);
+      alwaysKeepMicOnRef.current = false;
+      clearReconnectTimer();
+      cleanupAll("User stopped session", false);
       setStatusText("Arushi session stopped.");
       return;
     }
-    await connectLiveSession();
+    userManuallyStoppedRef.current = false;
+    setAlwaysKeepMicOn(true);
+    alwaysKeepMicOnRef.current = true;
+    await connectLiveSession(false);
   };
 
   const stateBadgeColor: Record<AssistantState, string> = {
@@ -860,7 +964,7 @@ export default function App() {
         </div>
         <h1 style={{ margin: 0, fontSize: 26 }}>Arushi</h1>
         <div style={{ fontSize: 13, color: "#cbd5e1", marginTop: 4 }}>
-          Real-Time Voice-to-Voice Assistant
+          Real-Time Voice-to-Voice Assistant (Hindi & English)
         </div>
 
         <div
@@ -993,8 +1097,34 @@ export default function App() {
             textAlign: "left"
           }}
         >
-          <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 6 }}>
-            Gemini API Key {hasSavedKey ? "(Saved)" : "(Not saved yet)"}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              fontSize: 12,
+              color: "#94a3b8",
+              marginBottom: 6
+            }}
+          >
+            <span>
+              Gemini API Key {hasSavedKey ? "(Saved)" : "(Not saved yet)"}
+            </span>
+            <a
+              href={GEMINI_API_KEY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={openGeminiApiKeyPage}
+              style={{
+                color: "#60a5fa",
+                textDecoration: "underline",
+                fontWeight: 600,
+                fontSize: 12
+              }}
+            >
+              Get API Key
+            </a>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <input
