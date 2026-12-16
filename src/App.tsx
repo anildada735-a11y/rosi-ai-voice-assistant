@@ -148,6 +148,76 @@ function decodePcm16Base64ToFloat32(base64Data: string): Float32Array {
   return float32;
 }
 
+function CuteGirlAvatar() {
+  return (
+    <svg
+      viewBox="0 0 120 120"
+      width="104"
+      height="104"
+      aria-hidden="true"
+      style={{ display: "block", borderRadius: "50%" }}
+    >
+      <defs>
+        <linearGradient id="arushiBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fbcfe8" />
+          <stop offset="55%" stopColor="#f472b6" />
+          <stop offset="100%" stopColor="#c084fc" />
+        </linearGradient>
+        <linearGradient id="arushiDress" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fdf2f8" />
+          <stop offset="100%" stopColor="#f9a8d4" />
+        </linearGradient>
+      </defs>
+
+      <circle cx="60" cy="60" r="60" fill="url(#arushiBg)" />
+
+      {/* Back hair */}
+      <path
+        d="M28 56 C28 28, 92 28, 92 56 L96 98 C96 102, 86 104, 82 98 L78 78 L42 78 L38 98 C34 104, 24 102, 24 98 Z"
+        fill="#3b1d2a"
+      />
+
+      {/* Shoulders / Top */}
+      <path
+        d="M31 112 C34 90, 46 82, 60 82 C74 82, 86 90, 89 112 Z"
+        fill="url(#arushiDress)"
+      />
+
+      {/* Neck */}
+      <rect x="53" y="70" width="14" height="16" rx="7" fill="#ffd7c2" />
+
+      {/* Face */}
+      <ellipse cx="60" cy="56" rx="22" ry="24" fill="#ffe0cf" />
+
+      {/* Rosy cheeks */}
+      <ellipse cx="45" cy="61" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.55" />
+      <ellipse cx="75" cy="61" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.55" />
+
+      {/* Eyes */}
+      <circle cx="51" cy="55" r="3.2" fill="#1e1b4b" />
+      <circle cx="69" cy="55" r="3.2" fill="#1e1b4b" />
+      <circle cx="52.2" cy="53.8" r="1.1" fill="#ffffff" />
+      <circle cx="70.2" cy="53.8" r="1.1" fill="#ffffff" />
+
+      {/* Cute smile */}
+      <path
+        d="M54 65 Q60 70 66 65"
+        fill="none"
+        stroke="#be123c"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+      />
+
+      {/* Front bangs & hair clip */}
+      <path
+        d="M37 52 C39 33, 81 33, 83 52 C76 44, 67 42, 61 48 C55 42, 44 44, 37 52 Z"
+        fill="#3b1d2a"
+      />
+      <rect x="70" y="37" width="11" height="4.5" rx="2.2" transform="rotate(14 70 37)" fill="#fde047" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [assistantState, setAssistantState] = useState<AssistantState>("IDLE");
   const [statusText, setStatusText] = useState<string>("Starting Arushi mic (Hindi & English)...");
@@ -915,6 +985,11 @@ export default function App() {
   };
 
   const isAnimated = assistantState === "LISTENING" || assistantState === "SPEAKING";
+  const actionLabel = sessionActive
+    ? "STOP"
+    : assistantState === "CONNECTING"
+    ? "..."
+    : "MIC / ON";
 
   return (
     <div
@@ -983,10 +1058,10 @@ export default function App() {
 
         <div
           style={{
-            margin: "24px auto",
+            margin: "22px auto 12px",
             position: "relative",
-            width: 112,
-            height: 112,
+            width: 118,
+            height: 118,
             display: "flex",
             alignItems: "center",
             justifyContent: "center"
@@ -996,19 +1071,24 @@ export default function App() {
             onClick={togglePowerMic}
             aria-label="Toggle Arushi Mic and Session"
             style={{
-              width: 112,
-              height: 112,
+              width: 118,
+              height: 118,
               borderRadius: "50%",
-              border: "none",
-              background: sessionActive
-                ? assistantState === "SPEAKING"
-                  ? "#ec4899"
-                  : "#16a34a"
-                : "#ec4899",
+              border: `4px solid ${
+                sessionActive
+                  ? assistantState === "SPEAKING"
+                    ? "#ec4899"
+                    : "#22c55e"
+                  : "#f472b6"
+              }`,
+              padding: 4,
+              background: "#1f2937",
               color: "#fff",
-              fontSize: 16,
-              fontWeight: 700,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
               cursor: "pointer",
+              overflow: "hidden",
               animation:
                 assistantState === "SPEAKING"
                   ? "arushiSpeakGlow 1.1s infinite ease-in-out"
@@ -1017,7 +1097,29 @@ export default function App() {
                   : "none"
             }}
           >
-            {sessionActive ? "STOP" : assistantState === "CONNECTING" ? "..." : "MIC / ON"}
+            <CuteGirlAvatar />
+          </button>
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <button
+            onClick={togglePowerMic}
+            style={{
+              padding: "5px 14px",
+              borderRadius: 999,
+              border: "none",
+              background: sessionActive
+                ? assistantState === "SPEAKING"
+                  ? "#ec4899"
+                  : "#16a34a"
+                : "#ec4899",
+              color: "#fff",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer"
+            }}
+          >
+            {actionLabel}
           </button>
         </div>
 
