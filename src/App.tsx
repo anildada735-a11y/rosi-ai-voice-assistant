@@ -2,40 +2,106 @@ import React, { useEffect, useRef, useState } from "react";
 import { GoogleGenAI } from "@google/genai";
 import { Preferences } from "@capacitor/preferences";
 import { Device } from "@capacitor/device";
+import { Browser } from "@capacitor/browser";
+import { Toast } from "@capacitor/toast";
+import { Haptics, ImpactStyle } from "@capacitor/haptics";
+import { Share } from "@capacitor/share";
+import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 
 type Mode = "Girlfriend" | "Friend" | "Normal" | "Emotional";
 
 interface ChatMessage {
   sender: "user" | "rosi";
   text: string;
+  mode: Mode;
 }
 
-const MODE_PROMPTS: Record<Mode, string> = {
-  Girlfriend:
-    "Tum Rosi ho — pyaari, caring aur thodi naughty girlfriend. Hinglish ya Hindi mein warm, affectionate aur natural jawab do.",
-  Friend:
-    "Tum Rosi ho — ek cool, loyal aur bindaas dost. Casual Hindi/Hinglish mein friendly aur helpful baat karo.",
-  Normal:
-    "Tum Rosi ho — ek clear, polite aur helpful voice assistant. Seedha aur saaf jawab do.",
-  Emotional:
-    "Tum Rosi ho — samajhdar aur empathetic saathi. User ki bhavnao ko samajhkar shant aur dil se jawab do."
+const MODE_CONFIG: Record<
+  Mode,
+  { prompt: string; pitch: number; rate: number; quickPrompts: string[] }
+> = {
+  Girlfriend: {
+    prompt:
+      "Tum Rosi ho — pyaari, caring aur thodi naughty girlfriend. Hinglish ya Hindi mein warm, affectionate aur natural jawab do.",
+    pitch: 1.2,
+    rate: 1.0,
+    quickPrompts: [
+      "Aaj ka din kaisa raha mera?",
+      "Ek pyaari si shayari ya baat sunao",
+      "Mujhe miss kiya kya?"
+    ]
+  },
+  Friend: {
+    prompt:
+      "Tum Rosi ho — ek cool, loyal aur bindaas dost. Casual Hindi/Hinglish mein friendly aur helpful baat karo.",
+    pitch: 1.05,
+    rate: 1.08,
+    quickPrompts: [
+      "Koi mazedaar idea ya challenge do",
+      "Aaj mood fresh karne ke liye kya karu?",
+      "Short mein koi kaam ki tip do"
+    ]
+  },
+  Normal: {
+    prompt:
+      "Tum Rosi ho — ek clear, polite aur helpful voice assistant. Seedha, saaf aur kaam ka jawab do.",
+    pitch: 1.0,
+    rate: 1.0,
+    quickPrompts: [
+      "Aaj ke kaam plan karne ke 3 steps batao",
+      "Ek chhota sa reminder note likho",
+      "Kisi topic ko aasaan bhasha mein samjhao"
+    ]
+  },
+  Emotional: {
+    prompt:
+      "Tum Rosi ho — samajhdar aur empathetic saathi. User ki bhavnao ko samajhkar shant, dil se aur supportive jawab do.",
+    pitch: 0.92,
+    rate: 0.9,
+    quickPrompts: [
+      "Thoda stress lag raha hai, baat karni hai",
+      "Mann halka karne ke liye kuch kaho",
+      "Mujhe motivate karo"
+    ]
+  }
 };
 
 export default function App() {
   const [mode, setMode] = useState<Mode>("Girlfriend");
   const [callState, setCallState] = useState<"IDLE" | "RINGING" | "IN_CALL">("IDLE");
   const [autoMic, setAutoMic] = useState<boolean>(true);
+  const [voiceReply, setVoiceReply] = useState<boolean>(true);
   const [listening, setListening] = useState<boolean>(false);
   const [apiKey, setApiKey] = useState<string>("");
   const [showKey, setShowKey] = useState<boolean>(false);
   const [inputText, setInputText] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { sender: "rosi", text: "Hi! Main Rosi bol rahi hoon. Mode chuno aur kuch pucho!" }
+    {
+      sender: "rosi",
+      text: "Hi! Main Rosi bol rahi hoon. API key set karke mode chuno ya niche diye gaye quick buttons dabao.",
+      mode: "Girlfriend"
+    }
   ]);
   const [status, setStatus] = useState<string>("Ready");
   const [deviceInfo, setDeviceInfo] = useState<string>("");
 
   const recognitionRef = useRef<any>(null);
+
+  const showToast = async (text: string) => {
+    try {
+      await Toast.show({ text, duration: "short" });
+    } catch {
+      // ignore on web
+    }
+  };
+
+  const tapHaptic = async () => {
+    try {
+      await Haptics.impact({ style: ImpactStyle.Light });
+    } catch {
+      // ignore on web
+    }
+  };
 
   useEffect(() => {
     (async () => {
@@ -44,6 +110,8 @@ export default function App() {
         if (saved.value) {
           setApiKey(saved.value);
           setStatus("Saved Gemini API key loaded.");
+        } else {
+          setStatus("Gemini API key set karein ya Google AI Studio kholein.");
         }
         const info = await Device.getInfo();
         setDeviceInfo(`${info.model || "Android"} (${info.platform})`);
@@ -53,28 +121,44 @@ export default function App() {
     })();
   }, []);
 
-  const speakText = (text: string) => {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = "hi-IN";
-      window.speechSynthesis.speak(utter);
+  const speakText = (text: string, targetMode: Mode = mode) => {
+    if (!voiceReply || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "hi-IN";
+    utter.pitch = MODE_CONFIG[targetMode].pitch;
+    utter.rate = MODE_CONFIG[targetMode].rate;
+    window.speechSynthesis.speak(utter);
+  };
+
+  const openAIStudio = async () => {
+    await tapHaptic();
+    const url = "https://aistudio.google.com/apikey";
+    try {
+      await Browser.open({ url });
+    } catch {
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
 
   const handleSaveKey = async () => {
+    await tapHaptic();
     if (!apiKey.trim()) {
       setStatus("Pehle Gemini API key paste karo.");
+      await showToast("Pehle API key paste karo");
       return;
     }
     await Preferences.set({ key: "GEMINI_API_KEY", value: apiKey.trim() });
     setStatus("API key saved securely.");
+    await showToast("API key saved!");
   };
 
   const handleClearKey = async () => {
+    await tapHaptic();
     await Preferences.remove({ key: "GEMINI_API_KEY" });
     setApiKey("");
     setStatus("API key cleared.");
+    await showToast("API key cleared");
   };
 
   const sendMessageToGemini = async (textToSend: string) => {
@@ -82,12 +166,15 @@ export default function App() {
     if (!clean) return;
     if (!apiKey.trim()) {
       setStatus("Pehle Gemini API key dalkar Save Key dabao.");
+      await showToast("Pehle API key dalkar Save Key dabao");
       return;
     }
 
-    setMessages((prev) => [...prev, { sender: "user", text: clean }]);
+    await tapHaptic();
+    const activeMode = mode;
+    setMessages((prev) => [...prev, { sender: "user", text: clean, mode: activeMode }]);
     setInputText("");
-    setStatus(`Thinking in ${mode} mode...`);
+    setStatus(`Thinking in ${activeMode} mode...`);
 
     try {
       const ai = new GoogleGenAI({ apiKey: apiKey.trim() });
@@ -95,20 +182,21 @@ export default function App() {
         model: "gemini-2.5-flash",
         contents: clean,
         config: {
-          systemInstruction: MODE_PROMPTS[mode]
+          systemInstruction: MODE_CONFIG[activeMode].prompt
         }
       });
 
       const reply = response.text || "Samajh nahi aaya, dobara bolo?";
-      setMessages((prev) => [...prev, { sender: "rosi", text: reply }]);
-      setStatus(`Replied in ${mode} mode.`);
-      speakText(reply);
+      setMessages((prev) => [...prev, { sender: "rosi", text: reply, mode: activeMode }]);
+      setStatus(`Replied in ${activeMode} mode.`);
+      speakText(reply, activeMode);
     } catch (err: any) {
       setStatus(`API Error: ${err?.message || "Check key or internet"}`);
     }
   };
 
-  const toggleVoiceInput = () => {
+  const toggleVoiceInput = async () => {
+    await tapHaptic();
     const SpeechRec =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
@@ -148,14 +236,15 @@ export default function App() {
     rec.start();
   };
 
-  const handleSimulateCall = () => {
+  const handleSimulateCall = async () => {
+    await tapHaptic();
     if (callState === "IDLE") {
       setCallState("RINGING");
       setStatus("Incoming simulated call from Rosi...");
       setTimeout(() => {
         setCallState("IN_CALL");
         setStatus("Connected on call with Rosi.");
-        speakText("Hello, main call par aa gayi hoon. Bolo kya baat karni hai?");
+        speakText("Hello, main call par aa gayi hoon. Bolo kya baat karni hai?", mode);
       }, 1200);
     } else {
       setCallState("IDLE");
@@ -163,8 +252,49 @@ export default function App() {
     }
   };
 
+  const handleExportChat = async () => {
+    await tapHaptic();
+    const transcript = messages
+      .map((m) => `${m.sender === "rosi" ? `Rosi (${m.mode})` : "You"}: ${m.text}`)
+      .join("\n\n");
+
+    try {
+      await Filesystem.writeFile({
+        path: "rosi-chat-log.txt",
+        data: transcript,
+        directory: Directory.Documents,
+        encoding: Encoding.UTF8
+      });
+      setStatus("Chat saved to Documents/rosi-chat-log.txt");
+      await showToast("Chat saved to Documents");
+    } catch {
+      setStatus("Chat export prepared.");
+    }
+
+    try {
+      await Share.share({
+        title: "Rosi AI Chat",
+        text: transcript
+      });
+    } catch {
+      // ignore if share cancelled
+    }
+  };
+
+  const handleClearChat = async () => {
+    await tapHaptic();
+    setMessages([
+      {
+        sender: "rosi",
+        text: `Chat clear kar di. Ab ${mode} mode mein naya sawaal pucho!`,
+        mode
+      }
+    ]);
+    setStatus("Chat cleared.");
+  };
+
   return (
-    <div style={{ maxWidth: 520, margin: "0 auto", padding: 16, fontFamily: "sans-serif" }}>
+    <div style={{ maxWidth: 540, margin: "0 auto", padding: 16, fontFamily: "sans-serif" }}>
       <h2 style={{ marginBottom: 4 }}>Rosi AI Voice Assistant</h2>
       <div style={{ fontSize: 12, color: "#555", marginBottom: 12 }}>
         {deviceInfo ? `Device: ${deviceInfo}` : "Android Capacitor App"}
@@ -183,7 +313,8 @@ export default function App() {
           {(["Girlfriend", "Friend", "Normal", "Emotional"] as Mode[]).map((m) => (
             <button
               key={m}
-              onClick={() => {
+              onClick={async () => {
+                await tapHaptic();
                 setMode(m);
                 setStatus(`Switched to ${m} mode.`);
               }}
@@ -201,7 +332,7 @@ export default function App() {
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
         <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <input
             type="checkbox"
@@ -214,12 +345,28 @@ export default function App() {
           Always-On Auto Mic
         </label>
 
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={voiceReply}
+            onChange={(e) => {
+              setVoiceReply(e.target.checked);
+              setStatus(e.target.checked ? "Voice reply ON." : "Voice reply OFF.");
+            }}
+          />
+          Voice Reply
+        </label>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
         <button onClick={handleSimulateCall} style={{ padding: "8px 12px", borderRadius: 6 }}>
           {callState === "IDLE" ? "Simulate Phone Call" : "End Call"}
         </button>
-
         <button onClick={toggleVoiceInput} style={{ padding: "8px 12px", borderRadius: 6 }}>
           {listening ? "Stop Mic" : "Speak Now"}
+        </button>
+        <button onClick={openAIStudio} style={{ padding: "8px 12px", borderRadius: 6 }}>
+          Get API Key (AI Studio)
         </button>
       </div>
 
@@ -232,7 +379,7 @@ export default function App() {
           onChange={(e) => setApiKey(e.target.value)}
           style={{ width: "100%", padding: 8, boxSizing: "border-box", marginBottom: 8, borderRadius: 6 }}
         />
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button onClick={() => setShowKey((s) => !s)} style={{ padding: "6px 10px" }}>
             {showKey ? "Hide" : "Show"}
           </button>
@@ -242,6 +389,29 @@ export default function App() {
           <button onClick={handleClearKey} style={{ padding: "6px 10px" }}>
             Clear Key
           </button>
+        </div>
+      </div>
+
+      <div style={{ marginBottom: 10 }}>
+        <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 6 }}>
+          Quick Prompts ({mode}):
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {MODE_CONFIG[mode].quickPrompts.map((qp) => (
+            <button
+              key={qp}
+              onClick={() => sendMessageToGemini(qp)}
+              style={{
+                padding: "6px 10px",
+                fontSize: 12,
+                borderRadius: 16,
+                border: "1px solid #bbb",
+                background: "#fff"
+              }}
+            >
+              {qp}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -258,12 +428,12 @@ export default function App() {
       >
         {messages.map((msg, idx) => (
           <div key={idx} style={{ marginBottom: 8 }}>
-            <strong>{msg.sender === "rosi" ? `Rosi (${mode})` : "You"}:</strong> {msg.text}
+            <strong>{msg.sender === "rosi" ? `Rosi (${msg.mode})` : "You"}:</strong> {msg.text}
           </div>
         ))}
       </div>
 
-      <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
         <input
           type="text"
           placeholder="Rosi se kuch likho ya bolo..."
@@ -273,6 +443,15 @@ export default function App() {
         />
         <button onClick={() => sendMessageToGemini(inputText)} style={{ padding: "8px 14px", borderRadius: 6 }}>
           Send
+        </button>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button onClick={handleExportChat} style={{ padding: "6px 10px" }}>
+          Save & Share Chat
+        </button>
+        <button onClick={handleClearChat} style={{ padding: "6px 10px" }}>
+          Clear Chat
         </button>
       </div>
     </div>
