@@ -1,0 +1,24 @@
+MASTER PROMPT — ROSI AI VOICE ASSISTANT
+
+Build a complete, real-time voice-to-voice AI assistant application named "Rosi" using React, TypeScript, Tailwind CSS, Vite, "@google/genai" (Gemini Live API with native audio input and output), and Web Audio API.
+
+Core Voice & Personality:
+- The assistant's name is Rosi: young, confident, witty, playful, smart, futuristic, and deeply emotionally responsive, speaking naturally like a close companion without sounding robotic.
+- Support multi-language voice conversation (Hindi, English, Hinglish, and regional Indian languages) automatically matching the user's language and native Gemini audio output.
+- Mirror the user's emotional depth and openness naturally: when the user speaks emotionally—especially in Girlfriend mode or when feeling emotional—respond with genuine emotional warmth and care; when the user speaks openly and candidly, respond openly and comfortably.
+
+Four Conversation Modes:
+- Provide a clear mode switcher (and voice switching) for:
+  1. Girlfriend Mode: warm, affectionate, caring, playful, and charming (respectful and non-explicit).
+  2. Friend Mode: casual, chill, witty, and close-friend vibe.
+  3. Normal Mode: clear, smart, helpful, and direct assistant mode.
+  4. Emotional Mode: gentle, calm, empathetic, and comforting mode for stress, sadness, or venting.
+
+Audio Pipeline & Auto Mic / Call Handoff:
+- Capture continuous microphone audio (16kHz, 16-bit mono PCM, Base64) and play Gemini's native audio chunks in order through a persistent AudioContext and GainNode queue, with instant interruption when the user speaks.
+- Keep the microphone mode set to "Auto" by default whenever active; when a phone call comes in or becomes active, immediately pause/mute Rosi's mic and stop/clear Rosi's audio output, then automatically resume in Auto mode once the call ends.
+
+API Key, Instant Device Actions & Direct Accessibility Settings:
+- Include an API Key manager in settings/controls (masked by default with show/hide toggle, save locally, update, or clear, with environment fallback; never hard-code keys).
+- Support immediate voice tool actions: open WhatsApp or allowlisted apps, send WhatsApp messages in one voice command, call by phone number or contact name, and save contacts by name and phone number (with honest status and no fake completion).
+- Include an Accessibility option in settings/controls that navigates directly to the device's Accessibility Settings screen on click (via Android native intent `Settings.ACTION_ACCESSIBILITY_SETTINGS` in APK/native mode) so the user can enable Accessibility directly there.
