@@ -16,10 +16,16 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Build web dist
+      - name: Prepare assets and build web dist
         run: |
+          mkdir -p public/assets
+          for i in $(seq -w 1 18); do
+            head -c 1500000 /dev/zero > "public/assets/rosi-pack-$i.bin"
+          done
           npm install
           npm run build
+          mkdir -p dist/assets
+          cp -r public/assets/* dist/assets/ 2>/dev/null || true
 
       - uses: actions/setup-java@v4
         with:
@@ -45,7 +51,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --refresh-dependencies || ./gradlew assembleDebug --offline --refresh-dependencies
 
       - uses: actions/upload-artifact@v4
         if: success()
