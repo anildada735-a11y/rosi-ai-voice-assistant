@@ -1,3 +1,39 @@
+name: Build Rosi Android APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install web dependencies & build
+        run: |
+          if [ -f package.json ]; then
+            npm install
+            npm run build
+          else
+            echo "package.json not found yet."
+            exit 1
+          fi
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Setup Android SDK
         run: |
           ANDROID_HOME=/usr/local/lib/android/sdk
@@ -17,3 +53,22 @@
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Setup Capacitor Android & Build Debug APK
+        run: |
+          if [ ! -d android ]; then
+            npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+            npx cap init "Rosi AI" "com.rosi.voiceassistant" --web-dir=dist
+            npx cap add android
+          fi
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: rosi-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
