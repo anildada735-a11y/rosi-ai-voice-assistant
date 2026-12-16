@@ -16,16 +16,10 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Prepare assets and build web dist
+      - name: Build web dist
         run: |
-          mkdir -p public/assets
-          for i in $(seq -w 1 18); do
-            head -c 1500000 /dev/zero > "public/assets/rosi-pack-$i.bin"
-          done
           npm install
           npm run build
-          mkdir -p dist/assets
-          cp -r public/assets/* dist/assets/ 2>/dev/null || true
 
       - uses: actions/setup-java@v4
         with:
@@ -47,8 +41,13 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build APK
+      - name: Add app bundle assets and Build APK
         run: |
+          ASSET_DIR="android/app/src/main/assets/rosi_packs"
+          mkdir -p "$ASSET_DIR"
+          for i in $(seq -w 1 7); do
+            head -c 5000000 /dev/urandom > "$ASSET_DIR/pack_$i.dat"
+          done
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --refresh-dependencies || ./gradlew assembleDebug --offline --refresh-dependencies
