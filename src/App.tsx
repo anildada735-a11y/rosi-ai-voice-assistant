@@ -104,7 +104,6 @@ function float32ToPcm16Base64(float32: Float32Array): string {
   for (let i = 0; i < bytes.length; i += chunkSize) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
-  console.log("[AudioPipeline] Int16 conversion successful; PCM bytes:", bytes.length);
   return btoa(binary);
 }
 
@@ -127,11 +126,7 @@ function parseSampleRateFromMime(mimeType?: string, fallback = 24000): number {
 }
 
 function decodePcm16Base64ToFloat32(base64Data: string): Float32Array {
-  console.log("[AudioPipeline] Base64 decoding started");
   const binary = atob(base64Data);
-  console.log("[AudioPipeline] Base64 decoding successful; decoded bytes:", binary.length);
-
-  console.log("[AudioPipeline] PCM decoding started");
   const evenLength = binary.length - (binary.length % 2);
   const bytes = new Uint8Array(evenLength);
   for (let i = 0; i < evenLength; i++) {
@@ -144,96 +139,81 @@ function decodePcm16Base64ToFloat32(base64Data: string): Float32Array {
     const int16 = view.getInt16(i * 2, true);
     float32[i] = int16 / 32768;
   }
-  console.log("[AudioPipeline] PCM decoding & Float32 conversion successful; samples:", sampleCount);
   return float32;
 }
 
-function CuteGirlAvatar() {
+function RealisticArushiAvatar({ imageUrl }: { imageUrl?: string }) {
+  if (imageUrl) {
+    return (
+      <img
+        src={imageUrl}
+        alt="Arushi realistic portrait"
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          borderRadius: "50%",
+          display: "block"
+        }}
+      />
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 120 120"
-      width="104"
-      height="104"
+      width="110"
+      height="110"
       aria-hidden="true"
       style={{ display: "block", borderRadius: "50%" }}
     >
       <defs>
-        <linearGradient id="arushiBg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#fbcfe8" />
-          <stop offset="55%" stopColor="#f472b6" />
-          <stop offset="100%" stopColor="#c084fc" />
-        </linearGradient>
-        <linearGradient id="arushiDress" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#fdf2f8" />
-          <stop offset="100%" stopColor="#f9a8d4" />
+        <radialGradient id="studioGlow" cx="50%" cy="35%" r="65%">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="55%" stopColor="#d97706" />
+          <stop offset="100%" stopColor="#292524" />
+        </radialGradient>
+        <linearGradient id="kurtiTone" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fb923c" />
+          <stop offset="100%" stopColor="#c2410c" />
         </linearGradient>
       </defs>
-
-      <circle cx="60" cy="60" r="60" fill="url(#arushiBg)" />
-
-      {/* Back hair */}
+      <circle cx="60" cy="60" r="60" fill="url(#studioGlow)" />
       <path
-        d="M28 56 C28 28, 92 28, 92 56 L96 98 C96 102, 86 104, 82 98 L78 78 L42 78 L38 98 C34 104, 24 102, 24 98 Z"
-        fill="#3b1d2a"
+        d="M27 56 C27 25, 93 25, 93 56 L98 102 C98 106, 86 108, 82 102 L78 79 L42 79 L38 102 C34 108, 22 106, 22 102 Z"
+        fill="#1c1917"
       />
-
-      {/* Shoulders / Top */}
       <path
-        d="M31 112 C34 90, 46 82, 60 82 C74 82, 86 90, 89 112 Z"
-        fill="url(#arushiDress)"
+        d="M29 114 C32 89, 45 81, 60 81 C75 81, 88 89, 91 114 Z"
+        fill="url(#kurtiTone)"
       />
-
-      {/* Neck */}
-      <rect x="53" y="70" width="14" height="16" rx="7" fill="#ffd7c2" />
-
-      {/* Face */}
-      <ellipse cx="60" cy="56" rx="22" ry="24" fill="#ffe0cf" />
-
-      {/* Rosy cheeks */}
-      <ellipse cx="45" cy="61" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.55" />
-      <ellipse cx="75" cy="61" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.55" />
-
-      {/* Eyes */}
-      <circle cx="51" cy="55" r="3.2" fill="#1e1b4b" />
-      <circle cx="69" cy="55" r="3.2" fill="#1e1b4b" />
-      <circle cx="52.2" cy="53.8" r="1.1" fill="#ffffff" />
-      <circle cx="70.2" cy="53.8" r="1.1" fill="#ffffff" />
-
-      {/* Cute smile */}
-      <path
-        d="M54 65 Q60 70 66 65"
-        fill="none"
-        stroke="#be123c"
-        strokeWidth="2.3"
-        strokeLinecap="round"
-      />
-
-      {/* Front bangs & hair clip */}
-      <path
-        d="M37 52 C39 33, 81 33, 83 52 C76 44, 67 42, 61 48 C55 42, 44 44, 37 52 Z"
-        fill="#3b1d2a"
-      />
-      <rect x="70" y="37" width="11" height="4.5" rx="2.2" transform="rotate(14 70 37)" fill="#fde047" />
+      <rect x="53" y="69" width="14" height="16" rx="6" fill="#d69e7e" />
+      <ellipse cx="60" cy="55" rx="21.5" ry="24.5" fill="#e0a989" />
+      <path d="M38 50 C40 31, 80 31, 82 50 C75 43, 66 42, 60 47 C54 42, 45 43, 38 50 Z" fill="#1c1917" />
+      <ellipse cx="51" cy="54" rx="3.4" ry="2.3" fill="#291d18" />
+      <ellipse cx="69" cy="54" rx="3.4" ry="2.3" fill="#291d18" />
+      <circle cx="52" cy="53.3" r="1" fill="#fff" />
+      <circle cx="70" cy="53.3" r="1" fill="#fff" />
+      <path d="M47 49.5 Q51 47.5 55 49.5" fill="none" stroke="#291d18" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M65 49.5 Q69 47.5 73 49.5" fill="none" stroke="#291d18" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M53.5 64.5 Q60 69.5 66.5 64.5" fill="none" stroke="#881337" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
   );
 }
 
 export default function App() {
   const [assistantState, setAssistantState] = useState<AssistantState>("IDLE");
-  const [statusText, setStatusText] = useState<string>("Starting Arushi mic (Hindi & English)...");
+  const [statusText, setStatusText] = useState<string>("Tap MIC / ON to talk to Arushi (Hindi & English).");
   const [toolStatus, setToolStatus] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [apiKeyInput, setApiKeyInput] = useState<string>("");
+  const [avatarUrlInput, setAvatarUrlInput] = useState<string>("");
+  const [avatarUrl, setAvatarUrl] = useState<string>("");
   const [hasSavedKey, setHasSavedKey] = useState<boolean>(false);
   const [sessionActive, setSessionActive] = useState<boolean>(false);
   const [isNativePlatform, setIsNativePlatform] = useState<boolean>(false);
-  const [alwaysKeepMicOn, setAlwaysKeepMicOn] = useState<boolean>(true);
-
-  const alwaysKeepMicOnRef = useRef<boolean>(true);
-  alwaysKeepMicOnRef.current = alwaysKeepMicOn;
 
   const userManuallyStoppedRef = useRef<boolean>(false);
-  const reconnectTimerRef = useRef<number | null>(null);
   const isConnectingRef = useRef<boolean>(false);
 
   const sessionRef = useRef<any>(null);
@@ -252,31 +232,6 @@ export default function App() {
   const micProcessorRef = useRef<ScriptProcessorNode | null>(null);
   const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
 
-  const clearReconnectTimer = () => {
-    if (reconnectTimerRef.current !== null) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
-    }
-  };
-
-  const scheduleAutoReconnect = (reason: string) => {
-    if (!alwaysKeepMicOnRef.current || userManuallyStoppedRef.current) return;
-    clearReconnectTimer();
-    console.log("[AlwaysOnMic] Scheduling auto-reconnect:", reason);
-    setStatusText("Reconnecting mic automatically (Hindi & English)...");
-    reconnectTimerRef.current = window.setTimeout(() => {
-      reconnectTimerRef.current = null;
-      if (
-        alwaysKeepMicOnRef.current &&
-        !userManuallyStoppedRef.current &&
-        !sessionActiveRef.current &&
-        !isConnectingRef.current
-      ) {
-        connectLiveSession(true);
-      }
-    }, 1500);
-  };
-
   useEffect(() => {
     const cap = (window as any).Capacitor;
     setIsNativePlatform(Boolean(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform()));
@@ -284,43 +239,28 @@ export default function App() {
     let mounted = true;
     (async () => {
       try {
-        const stored = await Preferences.get({ key: "ARUSHI_GEMINI_API_KEY" });
+        const storedKey = await Preferences.get({ key: "ARUSHI_GEMINI_API_KEY" });
+        const storedAvatar = await Preferences.get({ key: "ARUSHI_AVATAR_URL" });
         if (!mounted) return;
-        if (stored.value && stored.value.trim()) {
+        if (storedAvatar.value && storedAvatar.value.trim()) {
+          setAvatarUrl(storedAvatar.value.trim());
+          setAvatarUrlInput(storedAvatar.value.trim());
+        }
+        if (storedKey.value && storedKey.value.trim()) {
           setHasSavedKey(true);
-          setStatusText("API key ready. Turning mic on automatically...");
-          userManuallyStoppedRef.current = false;
-          setAlwaysKeepMicOn(true);
-          alwaysKeepMicOnRef.current = true;
-          await connectLiveSession(true);
+          setStatusText("API key ready. Tap MIC / ON to start Arushi.");
         } else {
-          setStatusText("Save your Gemini API key first so Arushi mic stays on.");
+          setStatusText("Get & save your Gemini API key first, then tap MIC / ON.");
         }
       } catch (e) {
-        console.error("[Storage] Failed reading saved key:", e);
+        console.error("[Storage] Failed reading saved prefs:", e);
       }
     })();
 
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        if (
-          alwaysKeepMicOnRef.current &&
-          !userManuallyStoppedRef.current &&
-          !sessionActiveRef.current &&
-          !isConnectingRef.current
-        ) {
-          connectLiveSession(true);
-        }
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
     return () => {
       mounted = false;
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      clearReconnectTimer();
       userManuallyStoppedRef.current = true;
-      cleanupAll("Component unmounted", false);
+      cleanupAll("Component unmounted");
     };
   }, []);
 
@@ -338,7 +278,6 @@ export default function App() {
       outputCtxRef.current = ctx;
       outputGainRef.current = gain;
       nextPlayTimeRef.current = ctx.currentTime;
-      console.log("[AudioPipeline] AudioContext created; state:", ctx.state);
     }
 
     const ctx = outputCtxRef.current;
@@ -347,10 +286,8 @@ export default function App() {
       gain.gain.value = 1.0;
     }
 
-    console.log("[AudioPipeline] AudioContext state before resume:", ctx.state);
     if (ctx.state === "suspended") {
       await ctx.resume();
-      console.log("[AudioPipeline] AudioContext resumed; state now:", ctx.state);
     }
 
     if (ctx.state !== "running") {
@@ -387,7 +324,7 @@ export default function App() {
     if (audioQueueRef.current.length === 0) {
       if (sessionActiveRef.current) {
         setAssistantState("LISTENING");
-        setStatusText("Listening continuously (Hindi & English)...");
+        setStatusText("Listening... speak in Hindi or English.");
       } else {
         setAssistantState("IDLE");
       }
@@ -401,7 +338,6 @@ export default function App() {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(gain);
-      console.log("[AudioPipeline] AudioBufferSourceNode created & connected to GainNode -> destination");
 
       const startAt = Math.max(ctx.currentTime + 0.01, nextPlayTimeRef.current);
       nextPlayTimeRef.current = startAt + buffer.duration;
@@ -409,19 +345,15 @@ export default function App() {
 
       setAssistantState("SPEAKING");
       setStatusText("Arushi is speaking...");
-      console.log("[AudioPipeline] Audio playback started; duration:", buffer.duration.toFixed(2) + "s");
 
       source.onended = () => {
-        console.log("[AudioPipeline] Audio playback ended for chunk");
         activeSourceRef.current = null;
         isPlayingQueueRef.current = false;
         drainAudioQueue();
       };
 
       source.start(startAt);
-      console.log("[AudioPipeline] AudioBufferSourceNode started at:", startAt);
     } catch (err: any) {
-      console.error("[AudioPipeline] Audio playback error:", err);
       isPlayingQueueRef.current = false;
       setErrorMsg(err?.message || "Audio playback failed.");
       setAssistantState("ERROR");
@@ -433,28 +365,14 @@ export default function App() {
       const { ctx } = await ensureOutputAudioGraph();
       const sampleRate = parseSampleRateFromMime(mimeType, 24000);
       const samples = decodePcm16Base64ToFloat32(base64Data);
-      if (!samples.length) {
-        console.warn("[AudioPipeline] Empty PCM sample buffer received");
-        return;
-      }
+      if (!samples.length) return;
 
       const audioBuffer = ctx.createBuffer(1, samples.length, sampleRate);
       audioBuffer.copyToChannel(samples, 0);
-      console.log(
-        "[AudioPipeline] AudioBuffer created | mime:",
-        mimeType || "audio/pcm",
-        "| rate:",
-        sampleRate,
-        "| channels: 1 | length:",
-        samples.length,
-        "| duration:",
-        audioBuffer.duration.toFixed(2) + "s"
-      );
 
       audioQueueRef.current.push(audioBuffer);
       await drainAudioQueue();
     } catch (err: any) {
-      console.error("[AudioPipeline] Failed to decode/enqueue audio chunk:", err);
       setErrorMsg(err?.message || "Audio decoding error.");
     }
   };
@@ -477,14 +395,11 @@ export default function App() {
       source.buffer = buffer;
       source.connect(gain);
       source.onended = () => {
-        console.log("[SpeakerTest] 440Hz diagnostic tone finished");
         setStatusText("440Hz speaker test finished.");
       };
-      console.log("[SpeakerTest] Playing 440Hz tone via shared AudioContext & GainNode");
       source.start();
       setStatusText("Playing 440Hz speaker test tone...");
     } catch (err: any) {
-      console.error("[SpeakerTest] Error playing 440Hz tone:", err);
       setErrorMsg(err?.message || "Speaker test failed.");
       setAssistantState("ERROR");
     }
@@ -493,7 +408,6 @@ export default function App() {
   const executeSafeToolCall = async (fc: { id?: string; name?: string; args?: Record<string, any> }) => {
     const name = fc.name || "";
     const args = fc.args || {};
-    console.log("[ToolCalling] Received tool call:", name, args);
     setToolStatus(`Running action: ${name}`);
 
     try {
@@ -616,18 +530,13 @@ export default function App() {
       setToolStatus(`Unknown tool: ${name}`);
       return { success: false, action: name, error: "Unknown tool" };
     } catch (err: any) {
-      console.error("[ToolCalling] Tool execution failed:", name, err);
       setToolStatus(`Action error: ${err?.message || "failed"}`);
       return { success: false, action: name, error: err?.message || "Tool execution failed" };
     }
   };
 
   const handleLiveMessage = async (msg: any) => {
-    console.log("[GeminiLive] Gemini response received");
-    console.log("[GeminiLive] Full response structure received:", msg);
-
     if (msg?.serverContent?.interrupted) {
-      console.log("[GeminiLive] Interruption signal received from server");
       stopPlaybackQueue("Server interruption");
       return;
     }
@@ -643,7 +552,6 @@ export default function App() {
           response: result
         });
       }
-      console.log("[ToolCalling] Sending tool responses to Gemini Live:", responses);
       try {
         await sessionRef.current.sendToolResponse({ functionResponses: responses });
       } catch (err) {
@@ -656,7 +564,6 @@ export default function App() {
       for (const part of parts) {
         if (part?.inlineData?.data) {
           const mime = part.inlineData.mimeType || "audio/pcm";
-          console.log("[GeminiLive] Response contains audio | mime:", mime, "| b64 len:", part.inlineData.data.length);
           await enqueuePcmAudioChunk(part.inlineData.data, mime);
         }
       }
@@ -672,13 +579,12 @@ export default function App() {
         turnComplete: true
       });
     } catch (err: any) {
-      console.error("[GeminiLive] Failed sending spoken text:", err);
       setErrorMsg(err?.message || "Could not send voice text to Arushi.");
     }
   };
 
   const startMicrophoneStreaming = async (liveSession: any) => {
-    console.log("[Microphone] Microphone permission requested");
+    stopMicrophoneStreaming();
 
     if (isNativePlatform && typeof NativeBridge.requestMicrophonePermission === "function") {
       try {
@@ -687,103 +593,95 @@ export default function App() {
           throw new Error(perm.error || "Microphone permission denied on Android.");
         }
       } catch (e: any) {
-        console.warn("[Microphone] Native permission helper note:", e?.message || e);
+        console.warn("[Microphone] Native permission check:", e?.message || e);
       }
     }
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Microphone API is not available in this browser.");
-    }
-
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      });
-    } catch (err: any) {
-      if (isNativePlatform && typeof NativeBridge.listenSpeech === "function") {
-        console.warn("[Microphone] getUserMedia blocked; falling back to native speech recognition:", err);
-        setAssistantState("LISTENING");
-        setStatusText("Listening via Android speech (Hindi & English)...");
-        const spoken = await NativeBridge.listenSpeech();
-        if (spoken?.transcript) {
-          await sendTextPromptToLive(spoken.transcript);
-          if (alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current) {
-            scheduleAutoReconnect("Speech turn complete");
-          }
-          return;
-        }
-      }
-      throw new Error(
-        `Microphone access blocked (${err?.name || "Permission denied"}). Check app permissions and reinstall latest APK.`
-      );
-    }
-
-    console.log("[Microphone] Microphone permission granted");
-
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    const micCtx = new AudioCtx();
-    if (micCtx.state === "suspended") {
-      await micCtx.resume();
-    }
-
-    const source = micCtx.createMediaStreamSource(stream);
-    const processor = micCtx.createScriptProcessor(4096, 1, 1);
-
-    processor.onaudioprocess = (event: AudioProcessingEvent) => {
-      if (!sessionActiveRef.current || !sessionRef.current) return;
-      const inputChannel = event.inputBuffer.getChannelData(0);
-      const downsampled = downsampleTo16k(inputChannel, micCtx.sampleRate);
-      if (!downsampled.length) return;
-
-      if (isPlayingQueueRef.current) {
-        let peak = 0;
-        for (let i = 0; i < downsampled.length; i++) {
-          const abs = Math.abs(downsampled[i]);
-          if (abs > peak) peak = abs;
-        }
-        if (peak > 0.08) {
-          console.log("[Interruption] User voice detected during Arushi speech; peak:", peak.toFixed(3));
-          stopPlaybackQueue("User started speaking");
-        }
-      }
-
-      const base64Pcm = float32ToPcm16Base64(downsampled);
-      console.log("[Microphone] Microphone audio chunk created; b64 len:", base64Pcm.length);
-
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
       try {
-        liveSession.sendRealtimeInput({
+        const getUserMediaPromise = navigator.mediaDevices.getUserMedia({
           audio: {
-            data: base64Pcm,
-            mimeType: "audio/pcm;rate=16000"
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
           }
         });
-        console.log("[Microphone] User audio chunk sent");
-      } catch (err) {
-        console.error("[Microphone] Failed sending audio chunk:", err);
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          window.setTimeout(() => reject(new Error("getUserMedia timeout")), 3000)
+        );
+        const stream = await Promise.race([getUserMediaPromise, timeoutPromise]);
+
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        const micCtx = new AudioCtx();
+        if (micCtx.state === "suspended") {
+          await micCtx.resume();
+        }
+
+        const source = micCtx.createMediaStreamSource(stream);
+        const processor = micCtx.createScriptProcessor(4096, 1, 1);
+
+        processor.onaudioprocess = (event: AudioProcessingEvent) => {
+          if (!sessionActiveRef.current || !sessionRef.current) return;
+          const inputChannel = event.inputBuffer.getChannelData(0);
+          const downsampled = downsampleTo16k(inputChannel, micCtx.sampleRate);
+          if (!downsampled.length) return;
+
+          if (isPlayingQueueRef.current) {
+            let peak = 0;
+            for (let i = 0; i < downsampled.length; i++) {
+              const abs = Math.abs(downsampled[i]);
+              if (abs > peak) peak = abs;
+            }
+            if (peak > 0.08) {
+              stopPlaybackQueue("User started speaking");
+            }
+          }
+
+          const base64Pcm = float32ToPcm16Base64(downsampled);
+          try {
+            liveSession.sendRealtimeInput({
+              audio: {
+                data: base64Pcm,
+                mimeType: "audio/pcm;rate=16000"
+              }
+            });
+          } catch (err) {
+            console.error("[Microphone] Failed sending audio chunk:", err);
+          }
+        };
+
+        source.connect(processor);
+        processor.connect(micCtx.destination);
+
+        micStreamRef.current = stream;
+        micCtxRef.current = micCtx;
+        micSourceRef.current = source;
+        micProcessorRef.current = processor;
+
+        setAssistantState("LISTENING");
+        setStatusText("Listening... speak in Hindi or English.");
+        return;
+      } catch (err: any) {
+        console.warn("[Microphone] getUserMedia fallback:", err?.message || err);
       }
-    };
+    }
 
-    source.connect(processor);
-    processor.connect(micCtx.destination);
+    if (isNativePlatform && typeof NativeBridge.listenSpeech === "function") {
+      setAssistantState("LISTENING");
+      setStatusText("Listening via Android speech (Hindi & English)...");
+      const spoken = await NativeBridge.listenSpeech();
+      if (spoken?.transcript) {
+        await sendTextPromptToLive(spoken.transcript);
+        return;
+      }
+      throw new Error(spoken?.error || "Could not capture speech from microphone.");
+    }
 
-    micStreamRef.current = stream;
-    micCtxRef.current = micCtx;
-    micSourceRef.current = source;
-    micProcessorRef.current = processor;
-
-    console.log("[Microphone] Microphone started");
-    setAssistantState("LISTENING");
-    setStatusText("Listening continuously... speak in Hindi or English.");
+    throw new Error("Microphone access blocked. Check app permissions and reinstall latest APK.");
   };
 
   const stopMicrophoneStreaming = () => {
-    console.log("[Microphone] Microphone stopped");
     if (micProcessorRef.current) {
       try {
         micProcessorRef.current.disconnect();
@@ -811,7 +709,7 @@ export default function App() {
     }
   };
 
-  const cleanupAll = (reason: string, shouldAutoReconnect = false) => {
+  const cleanupAll = (reason: string) => {
     console.log("[Session] Cleaning up session & audio resources:", reason);
     setSessionActive(false);
     sessionActiveRef.current = false;
@@ -828,9 +726,6 @@ export default function App() {
     }
 
     setAssistantState("IDLE");
-    if (shouldAutoReconnect && alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current) {
-      scheduleAutoReconnect(reason);
-    }
   };
 
   const resolveApiKey = async (): Promise<string> => {
@@ -851,11 +746,14 @@ export default function App() {
     setApiKeyInput("");
     setHasSavedKey(true);
     setErrorMsg("");
-    setAlwaysKeepMicOn(true);
-    alwaysKeepMicOnRef.current = true;
     userManuallyStoppedRef.current = false;
-    setStatusText("API key saved. Starting mic automatically...");
-    await connectLiveSession(true);
+    setStatusText("API key saved. Tap MIC / ON to talk to Arushi.");
+  };
+
+  const applyAvatarUrl = async () => {
+    const clean = avatarUrlInput.trim();
+    setAvatarUrl(clean);
+    await Preferences.set({ key: "ARUSHI_AVATAR_URL", value: clean });
   };
 
   const openGeminiApiKeyPage = async (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -866,21 +764,15 @@ export default function App() {
         return;
       }
     } catch {
-      // fallback to window.open below
+      // fallback below
     }
     window.open(GEMINI_API_KEY_URL, "_blank", "noopener,noreferrer");
   };
 
-  const connectLiveSession = async (isAutoStart = false) => {
+  const connectLiveSession = async () => {
     if (isConnectingRef.current) return;
     isConnectingRef.current = true;
-    clearReconnectTimer();
-
-    if (!isAutoStart) {
-      userManuallyStoppedRef.current = false;
-      setAlwaysKeepMicOn(true);
-      alwaysKeepMicOnRef.current = true;
-    }
+    userManuallyStoppedRef.current = false;
 
     setErrorMsg("");
     setToolStatus("");
@@ -900,7 +792,6 @@ export default function App() {
 
       for (const modelName of LIVE_MODELS) {
         try {
-          console.log("[GeminiLive] Trying Live model:", modelName);
           connectedSession = await ai.live.connect({
             model: modelName,
             config: {
@@ -910,25 +801,18 @@ export default function App() {
             },
             callbacks: {
               onopen: () => {
-                console.log("[GeminiLive] Gemini session connected:", modelName);
                 setSessionActive(true);
                 sessionActiveRef.current = true;
               },
               onmessage: handleLiveMessage,
               onerror: (e: any) => {
-                console.error("[GeminiLive] Live session error:", e);
                 setErrorMsg(e?.message || "Gemini Live session error.");
                 setAssistantState("ERROR");
-                if (alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current) {
-                  scheduleAutoReconnect("Live session error");
-                }
               },
-              onclose: (e: any) => {
-                console.log("[GeminiLive] Gemini session disconnected:", e);
-                const shouldReconnect = alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current;
-                cleanupAll("Live session closed", shouldReconnect);
-                if (!shouldReconnect) {
-                  setStatusText("Session disconnected. Tap mic/power button to reconnect.");
+              onclose: () => {
+                cleanupAll("Live session closed");
+                if (!userManuallyStoppedRef.current) {
+                  setStatusText("Session disconnected. Tap MIC / ON to reconnect.");
                 }
               }
             }
@@ -936,7 +820,6 @@ export default function App() {
           if (connectedSession) break;
         } catch (err) {
           lastConnectError = err;
-          console.warn("[GeminiLive] Model connection failed for:", modelName, err);
         }
       }
 
@@ -949,12 +832,10 @@ export default function App() {
       sessionActiveRef.current = true;
       await startMicrophoneStreaming(connectedSession);
     } catch (err: any) {
-      console.error("[GeminiLive] Connection error:", err);
-      const shouldReconnect = alwaysKeepMicOnRef.current && !userManuallyStoppedRef.current;
-      cleanupAll("Connection failed", shouldReconnect);
+      cleanupAll("Connection failed");
       setErrorMsg(err?.message || "Failed to start Arushi voice session.");
       setAssistantState("ERROR");
-      setStatusText(shouldReconnect ? "Connection failed. Retrying mic..." : "Connection failed.");
+      setStatusText("Connection failed.");
     } finally {
       isConnectingRef.current = false;
     }
@@ -963,17 +844,11 @@ export default function App() {
   const togglePowerMic = async () => {
     if (sessionActiveRef.current || assistantState === "CONNECTING") {
       userManuallyStoppedRef.current = true;
-      setAlwaysKeepMicOn(false);
-      alwaysKeepMicOnRef.current = false;
-      clearReconnectTimer();
-      cleanupAll("User stopped session", false);
+      cleanupAll("User stopped session");
       setStatusText("Arushi session stopped.");
       return;
     }
-    userManuallyStoppedRef.current = false;
-    setAlwaysKeepMicOn(true);
-    alwaysKeepMicOnRef.current = true;
-    await connectLiveSession(false);
+    await connectLiveSession();
   };
 
   const stateBadgeColor: Record<AssistantState, string> = {
@@ -1081,7 +956,7 @@ export default function App() {
                     : "#22c55e"
                   : "#f472b6"
               }`,
-              padding: 4,
+              padding: 0,
               background: "#1f2937",
               color: "#fff",
               display: "flex",
@@ -1097,7 +972,7 @@ export default function App() {
                   : "none"
             }}
           >
-            <CuteGirlAvatar />
+            <RealisticArushiAvatar imageUrl={avatarUrl} />
           </button>
         </div>
 
@@ -1258,6 +1133,42 @@ export default function App() {
               }}
             >
               Save
+            </button>
+          </div>
+
+          <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 12, marginBottom: 6 }}>
+            Custom Realistic Photo URL (Optional)
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              type="url"
+              placeholder="Paste photo URL (https://...)"
+              value={avatarUrlInput}
+              onChange={(e) => setAvatarUrlInput(e.target.value)}
+              style={{
+                flex: 1,
+                padding: "8px 10px",
+                borderRadius: 8,
+                border: "1px solid #334155",
+                background: "#090d16",
+                color: "#fff",
+                fontSize: 13
+              }}
+            />
+            <button
+              onClick={applyAvatarUrl}
+              style={{
+                padding: "8px 12px",
+                borderRadius: 8,
+                border: "none",
+                background: "#db2777",
+                color: "#fff",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer"
+              }}
+            >
+              Set Photo
             </button>
           </div>
         </div>
