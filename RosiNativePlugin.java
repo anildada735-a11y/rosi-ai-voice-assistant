@@ -6,29 +6,34 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.ContactsContract;
 import android.speech.RecognizerIntent;
 import androidx.activity.result.ActivityResult;
-import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-@CapacitorPlugin(name = "RosiNative")
+@CapacitorPlugin(
+    name = "RosiNative",
+    permissions = {
+        @Permission(alias = "mic", strings = { Manifest.permission.RECORD_AUDIO }),
+        @Permission(alias = "contacts", strings = { Manifest.permission.READ_CONTACTS }),
+        @Permission(alias = "phone", strings = { Manifest.permission.CALL_PHONE })
+    }
+)
 public class RosiNativePlugin extends Plugin {
-    private static final int REQ_MIC = 9000;
-    private static final int REQ_CONTACTS = 9001;
-    private PluginCall pendingMicCall;
-    private PluginCall pendingContactCall;
-
     private static class ContactMatch {
         final String name;
         final String phone;
@@ -39,20 +44,80 @@ public class RosiNativePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void requestMicrophonePermission(PluginCall call) {
+    public void startMicService(PluginCall call) {
         if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED) {
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissionForAlias("mic", call, "micPermissionCallbackForService");
+            return;
+        }
+        launchMicForegroundService(call);
+    }
+
+    @PermissionCallback
+    private void micPermissionCallbackForService(PluginCall call) {
+        if (getPermissionState("mic") == PermissionState.GRANTED) {
+            launchMicForegroundService(call);
+        } else {
+            JSObject ret = new JSObject();
+            ret.put("started", false);
+            ret.put("error", "Microphone permission denied");
+            call.resolve(ret);
+        }
+    }
+
+    private void launchMicForegroundService(PluginCall call) {
+        try {
+            Intent intent = new Intent(getContext(), MicForegroundService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(getContext(), intent);
+            } else {
+                getContext().startService(intent);
+            }
+            JSObject ret = new JSObject();
+            ret.put("started", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("started", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void stopMicService(PluginCall call) {
+        try {
+            Intent intent = new Intent(getContext(), MicForegroundService.class);
+            getContext().stopService(intent);
+            JSObject ret = new JSObject();
+            ret.put("stopped", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("stopped", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void requestMicrophonePermission(PluginCall call) {
+        if (getPermissionState("mic") == PermissionState.GRANTED) {
             JSObject ret = new JSObject();
             ret.put("granted", true);
             call.resolve(ret);
             return;
         }
-        pendingMicCall = call;
-        ActivityCompat.requestPermissions(
-            getActivity(),
-            new String[]{Manifest.permission.RECORD_AUDIO},
-            REQ_MIC
-        );
+        requestPermissionForAlias("mic", call, "micPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void micPermissionCallback(PluginCall call) {
+        boolean granted = getPermissionState("mic") == PermissionState.GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        if (!granted) ret.put("error", "Microphone permission denied");
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -61,7 +126,7 @@ public class RosiNativePlugin extends Plugin {
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Arushi...");
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ROSI...");
             startActivityForResult(call, intent, "onSpeechResult");
         } catch (Exception e) {
             JSObject ret = new JSObject();
@@ -112,7 +177,7 @@ public class RosiNativePlugin extends Plugin {
 
     @PluginMethod
     public void openApp(PluginCall call) {
-        String app = call.getString("appName", "").trim().toLowerCase();
+        String app = call.getString("appName", "").trim().toLowerCase(Locale.ROOT);
         String pkg = null;
         if ("whatsapp".equals(app)) pkg = "com.whatsapp";
         else if ("youtube".equals(app)) pkg = "com.google.android.youtube";
@@ -128,6 +193,9 @@ public class RosiNativePlugin extends Plugin {
 
         try {
             Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch == null && "whatsapp".equals(app)) {
+                launch = getContext().getPackageManager().getLaunchIntentForPackage("com.whatsapp.w4b");
+            }
             if (launch == null) {
                 JSObject ret = new JSObject();
                 ret.put("opened", false);
@@ -209,44 +277,23 @@ public class RosiNativePlugin extends Plugin {
             call.resolve(ret);
             return;
         }
-        if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_CONTACTS)
-                != PackageManager.PERMISSION_GRANTED) {
-            pendingContactCall = call;
-            ActivityCompat.requestPermissions(
-                getActivity(),
-                new String[]{Manifest.permission.READ_CONTACTS},
-                REQ_CONTACTS
-            );
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "contactsPermissionCallback");
             return;
         }
         resolveContactSearchAndDial(call, name);
     }
 
-    @Override
-    public void handleRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.handleRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_MIC && pendingMicCall != null) {
-            PluginCall call = pendingMicCall;
-            pendingMicCall = null;
-            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+    @PermissionCallback
+    private void contactsPermissionCallback(PluginCall call) {
+        String name = call.getString("contactName", "").trim();
+        if (getPermissionState("contacts") == PermissionState.GRANTED) {
+            resolveContactSearchAndDial(call, name);
+        } else {
             JSObject ret = new JSObject();
-            ret.put("granted", granted);
-            if (!granted) ret.put("error", "Microphone permission denied");
+            ret.put("status", "permission_denied");
+            ret.put("message", "Contacts permission denied");
             call.resolve(ret);
-            return;
-        }
-        if (requestCode == REQ_CONTACTS && pendingContactCall != null) {
-            PluginCall call = pendingContactCall;
-            pendingContactCall = null;
-            String name = call.getString("contactName", "").trim();
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                resolveContactSearchAndDial(call, name);
-            } else {
-                JSObject ret = new JSObject();
-                ret.put("status", "permission_denied");
-                ret.put("message", "Contacts permission denied");
-                call.resolve(ret);
-            }
         }
     }
 
@@ -259,7 +306,7 @@ public class RosiNativePlugin extends Plugin {
                     ContactsContract.CommonDataKinds.Phone.NUMBER
                 },
                 "LOWER(" + ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + ") LIKE ?",
-                new String[]{"%" + queryName.toLowerCase() + "%"},
+                new String[]{"%" + queryName.toLowerCase(Locale.ROOT) + "%"},
                 null
         )) {
             if (cursor != null) {
